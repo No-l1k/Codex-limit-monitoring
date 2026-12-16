@@ -1,0 +1,18 @@
+services:
+  monitor:
+    build: .
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      DB: /data/limit.db
+      LISTEN: "0.0.0.0:8080"
+      ORIGIN: "${ORIGIN:?Set HTTPS origin in .env}"
+    volumes:
+      - monitor-data:/data
+    ports:
+      - "127.0.0.1:18780:8080"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  monitor-data:

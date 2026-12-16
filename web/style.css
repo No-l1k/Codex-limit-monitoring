@@ -1,0 +1,528 @@
+@import "tailwindcss";
+:root {
+  color-scheme: dark;
+  font:
+    15px/1.5 "Segoe UI",
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  background: #141415;
+  color: #ededee;
+  --muted: #a2a3a8;
+  --line: #303033;
+  --card: #1c1c1e;
+}
+header {
+  border-bottom: 1px solid var(--line);
+}
+nav,
+main {
+  margin: auto;
+  max-width: 970px;
+  padding: 0 36px;
+}
+nav,
+nav b,
+.heading,
+.setting,
+.share {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+nav {
+  height: 68px;
+}
+nav b {
+  font-size: 16px;
+  letter-spacing: -0.3px;
+}
+.brand,
+.icon {
+  display: grid;
+  place-items: center;
+  background: #2c2d30;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+.brand {
+  background: #e8e8eb;
+  color: #171719;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+main {
+  padding-top: 36px;
+  padding-bottom: 64px;
+}
+section,
+details,
+.login {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+  overflow: hidden;
+}
+.heading {
+  margin-bottom: 16px;
+}
+section + .heading {
+  margin-top: 32px;
+}
+h1,
+h2,
+h3,
+b,
+strong {
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+h1 {
+  font-size: 26px;
+}
+h2 {
+  font-size: 19px;
+}
+h3 {
+  font-size: 17px;
+}
+em {
+  display: inline-block;
+  font: 600 12px "Segoe UI";
+  color: #b4d2ff;
+  background: #293448;
+  border-radius: 6px;
+  padding: 3px 8px;
+  vertical-align: middle;
+  letter-spacing: 0;
+}
+small,
+p,
+label,
+footer {
+  font-size: 13px;
+  color: var(--muted);
+}
+small {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+button,
+input,
+select {
+  background: #2b2b2e;
+  border: 1px solid #3a3a3e;
+  border-radius: 8px;
+  font-size: 14px;
+}
+button {
+  cursor: pointer;
+  white-space: nowrap;
+}
+button:hover,
+summary:hover {
+  background: #353538;
+}
+button svg,
+small svg,
+.setting svg,
+summary svg {
+  width: 16px;
+  height: 16px;
+}
+button.primary {
+  background: #eeeef0;
+  color: #171718;
+  font-weight: 600;
+}
+button.primary:hover {
+  background: #ccc;
+}
+nav button {
+  background: transparent;
+  border-color: transparent;
+  color: #c6c6c8;
+}
+.hero {
+  padding: 26px 30px;
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  background: linear-gradient(115deg, #202526, #1c1c1e 58%);
+}
+.hero h2 {
+  font-size: 26px;
+  margin: 2px 0;
+}
+.gauge {
+  display: grid;
+  place-items: center;
+  width: 108px;
+  flex-shrink: 0;
+}
+.gauge > * {
+  grid-area: 1/1;
+}
+.gauge strong {
+  font-size: 22px;
+}
+.gauge svg {
+  width: 100%;
+  transform: rotate(-90deg);
+  fill: none;
+  stroke: #353a3c;
+  stroke-width: 7;
+}
+.gauge circle + circle {
+  stroke: #76d5b9;
+  stroke-linecap: round;
+}
+.reset {
+  margin-left: auto;
+  padding: 6px 26px;
+  border-left: 1px solid #37373b;
+}
+.device {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 36px minmax(150px, 1.25fr) 2fr 118px;
+  gap: 16px;
+  padding: 17px 24px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.device p {
+  margin-top: 2px;
+}
+.icon svg {
+  width: 18px;
+}
+.track {
+  height: 7px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #323236;
+}
+.track div {
+  height: 100%;
+  border-radius: 10px;
+}
+.value {
+  text-align: right;
+  font-size: 16px;
+  font-weight: 600;
+}
+.value small {
+  font-weight: 400;
+}
+.over .value,
+.over p {
+  color: #ff9090;
+}
+.totals {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 16px 24px;
+  gap: 20px;
+  background: #19191b;
+}
+.totals h3 {
+  margin-top: 3px;
+}
+footer {
+  padding: 14px 2px 22px;
+}
+details {
+  background: transparent;
+}
+summary {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 16px 20px;
+  cursor: pointer;
+  font-weight: 500;
+}
+details[open] summary svg {
+  transform: rotate(90deg);
+}
+.body,
+.login {
+  padding: 24px;
+}
+.body > p,
+aside p {
+  margin: 8px 0 18px;
+}
+.login {
+  max-width: 480px;
+  margin: 12vh auto;
+  text-align: center;
+  padding: 44px;
+}
+.login svg {
+  margin: 0 auto 20px;
+}
+.login h2 {
+  margin-bottom: 8px;
+}
+input,
+select {
+  color: white;
+  min-width: 0;
+  padding: 8px 10px;
+  max-width: 240px;
+}
+label input {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}
+.setting {
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+aside {
+  background: #30291e;
+  color: #f4d396;
+  border: 1px solid #59462d;
+  border-radius: 12px;
+  padding: 18px;
+  margin: 15px 0;
+}
+.share {
+  background: #19191a;
+  padding: 12px;
+  margin-top: 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+table {
+  width: 100%;
+  text-align: right;
+  margin: 24px 0;
+  font-size: 13px;
+}
+th,
+td {
+  padding: 10px 6px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+th {
+  font-weight: 400;
+  color: var(--muted);
+}
+th button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 0;
+  font: inherit;
+  color: inherit;
+  border: none;
+  background: transparent;
+}
+th button svg {
+  width: 13px;
+  height: 13px;
+  opacity: 0.5;
+}
+th[aria-sort] button,
+th button:hover {
+  color: #b6d2ff;
+  background: transparent;
+}
+th[aria-sort] svg,
+th button:hover svg {
+  opacity: 1;
+}
+th[aria-sort="ascending"] svg {
+  transform: rotate(180deg);
+}
+td:first-child {
+  min-width: 130px;
+  max-width: 240px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+tfoot {
+  font-weight: 600;
+}
+td:first-child,
+th:first-child {
+  text-align: left;
+}
+@media (max-width: 760px) {
+  nav,
+  main {
+    padding-inline: 16px;
+  }
+  .device {
+    grid-template-columns: 32px 1fr auto;
+    padding: 14px;
+  }
+  .track {
+    grid-row: 2;
+    grid-column: 2/4;
+  }
+  .hero,
+  .heading {
+    flex-wrap: wrap;
+  }
+  .reset {
+    margin: 0;
+    border: 0;
+    padding: 0;
+  }
+  .totals {
+    padding: 12px;
+    gap: 6px;
+  }
+}
+
+.mini {
+  background: #35353a;
+  border-radius: 4px;
+  width: 80px;
+  margin: 5px 0 0 auto;
+  overflow: hidden;
+}
+.mini div {
+  height: 3px;
+  background: #95b9ff;
+}
+.install-card {
+  max-width: 510px;
+  margin: 6vh auto;
+  padding: 36px;
+  overflow-wrap: anywhere;
+}
+.install-card > svg {
+  margin-bottom: 24px;
+}
+.install-card p {
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 12px 0 22px;
+}
+.install-card ol {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.install-card li {
+  padding: 4px 0;
+}
+.install-card button {
+  padding: 12px;
+}
+.account-pace,
+.daily-row,
+.day-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 20px;
+  font-size: 13px;
+  color: #b5b5bc;
+}
+.account-pace {
+  padding: 12px 4px 20px;
+}
+.device {
+  row-gap: 9px;
+}
+.daily-row {
+  grid-column: 2/-1;
+}
+.daily-row b,
+.account-pace b,
+.day-info b {
+  color: #eeeef0;
+  font-weight: 500;
+}
+.danger {
+  color: #ff9797;
+}
+.caution {
+  color: #ffd08b;
+}
+.good {
+  color: #82d8be;
+}
+.daily-chart {
+  margin-bottom: 14px;
+}
+.daily-chart .body {
+  padding-top: 8px;
+}
+.bars {
+  display: flex;
+  margin: 18px 0 12px;
+  background: linear-gradient(
+    transparent 49.7%,
+    var(--line) 50%,
+    transparent 50.3%
+  );
+}
+.bars button {
+  flex: 1;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+}
+.bars button[aria-pressed="true"],
+.bars button:hover {
+  background: #ffffff08;
+  color: white;
+}
+.bars strong {
+  font-weight: 500;
+  color: #ededee;
+}
+.plot {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  position: relative;
+  height: 150px;
+  margin: 12px 0;
+  border-bottom: 1px solid #44444a;
+}
+.plot span {
+  width: min(50%, 56px);
+}
+.plot span:last-of-type {
+  border-radius: 4px 4px 0 0;
+}
+.dash {
+  display: block;
+  width: 25px;
+  border-top: 2px dashed #e7c084;
+}
+.plot .dash {
+  position: absolute;
+  width: 100%;
+}
+.day-info {
+  padding: 12px 0;
+}
+.day-info i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 6px;
+}
+.daily-chart .body p {
+  margin-bottom: 0;
+}

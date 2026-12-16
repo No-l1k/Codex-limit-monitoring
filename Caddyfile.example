@@ -1,0 +1,6 @@
+# Replace the example address and provide a trusted certificate for it.
+https://192.0.2.10 {
+    tls /etc/caddy/limit/fullchain.pem /etc/caddy/limit/privkey.pem
+    encode gzip
+    reverse_proxy 127.0.0.1:18780
+}

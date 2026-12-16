@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Расход за неделю · Макет</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#182538;font:15px/1.5 system-ui;font-variant-numeric:tabular-nums}main{max-width:1080px;margin:auto;padding:32px 16px}
+header,.flex{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1,h2,p{margin:0}h1{font-size:clamp(24px,4vw,36px);letter-spacing:-1px}h2{font-size:19px}small,p,label{color:#526179;font-size:13px}
+section,article{background:white;border:1px solid #dfe5ec;padding:22px;border-radius:17px;margin-top:16px}
+.hero{background:#102640;color:white}.hero p,.hero label{color:#ccd9ed}.hero strong{font-size:39px}
+.track{display:flex;background:#324762;height:12px;border-radius:7px;overflow:hidden;margin:13px 0}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}article{padding:16px;border-top:4px solid var(--ink)}article strong{display:block;font-size:26px;margin:10px 0}
+input,select,button{font:inherit;border:1px solid #cdd7e3;border-radius:8px;padding:8px;background:white;color:#182538;min-width:0;width:100%}
+button{background:#175751;color:white;cursor:pointer;width:auto;padding:8px 13px;border:none;font-size:14px}button:hover{background:#28786e}
+label{display:block}input,select{margin-top:4px;font-size:15px}.hero input{max-width:92px;display:block}
+.row{display:grid;grid-template-columns:1fr 1.4fr repeat(3,1fr) 34px;gap:9px;align-items:end;margin:14px 0}
+.row button{background:#edf1f6;color:#425370;font-size:18px;padding:6px}
+details{border-top:1px solid #e3e9f1;margin:16px 0 0;padding-top:12px}summary{cursor:pointer;font-weight:600}
+.params{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}
+.bad{color:#ac4117}footer{margin-top:20px}input:invalid{outline:2px solid #c24e23}
+@media(max-width:760px){.grid,.params,.row{grid-template-columns:repeat(2,minmax(0,1fr))}.row{border-top:1px solid #ddd;padding-top:12px}section{padding:15px}article{padding:10px}.grid{gap:7px}}
+</style>
+<main>
+<header><h1>Расход за неделю</h1><small>МАКЕТ &nbsp; / &nbsp; РУЧНОЙ ВВОД</small></header>
+<p>Для примера весь замер Astra отнесён к первому устройству. Подключённых устройств пока нет.</p>
+<section class="hero">
+<div class="flex"><div><p>Оценка расхода Pro по введённым данным</p><strong id="sum"></strong></div>
+<label>Лимит Pro относительно Plus, ×<input id="factor" type="number" min="0.001" step="any" value="10" required></label></div>
+<div class="track" id="track"></div><p id="note"></p>
+</section>
+<div class="grid" id="cards"></div>
+<section><div class="flex"><h2>Токены за неделю</h2><button id="add">+ Строка</button></div>
+<p>Входные уже включают кэш. Для каждой пары устройства и модели внесите итог один раз.</p>
+<div id="rows"></div><p class="bad" id="warning" role="status"></p></section>
+<section><div class="flex"><h2>Калибровка моделей</h2><button id="model">+ Модель</button></div>
+<p>Укажите токены из контрольного замера и расход Plus в процентах. Пустой процент исключает модель из расчёта.</p>
+<div id="models"></div>
+<p>Веса обычного входа, кэша и выхода условные. При равных весах учитывается просто сумма входа и выхода. Один замер не позволяет определить три веса.</p></section>
+<footer><p>Данные остаются в этой вкладке. Перезагрузка возвращает исходный пример. Передачи на сервер нет.</p></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id), colors=['#27c4a4','#669dff','#ffb555','#be93ff'];
+const pct=x=>x.toLocaleString('ru-RU',{maximumFractionDigits:4})+' %';
+const models=[], rows=[], cards=[];
+function el(parent,tag,txt=''){let e=document.createElement(tag);e.textContent=txt;parent.append(e);return e}
+function field(parent,title,value,kind='number'){
+ let e=el(el(parent,'label',title),kind==='select'?'select':'input');
+ if(kind==='number'){e.type=kind;e.min=0;e.step='any';e.required=value!==''}
+ e.value=value;return e
+}
+function options(e,names){let old=e.selectedIndex;e.replaceChildren();names.forEach(n=>el(e,'option',n));e.selectedIndex=Math.max(0,old)}
+for(let i=0;i<4;i++){
+ let a=el($('cards'),'article');a.style.setProperty('--ink',colors[i]);
+ cards.push({name:field(a,'Устройство '+(i+1),['Рабочий ПК','Ноутбук','Домашний ПК','Сервер'][i],'text'),total:el(a,'strong'),info:el(a,'small'),bar:el($('track'),'span')})
+}
+function addModel(name,ref){
+ let d=el($('models'),'details');d.open=true;
+ let title=el(d,'summary',name),g=el(d,'div');g.className='params';
+ let n=field(g,'Модель',name,'text');
+ let nums=['Входные','Из них из кэша','Выходные','Расход Plus, %','Вес входа','Вес кэша','Вес выхода'].map((t,i)=>field(g,t,ref[i]));
+ nums[3].max=100;models.push({title,n,nums});update()
+}
+function addRow(){
+ let g=el($('rows'),'div');g.className='row';
+ let r={dev:field(g,'Устройство','','select'),mod:field(g,'Модель','','select'),nums:['Входные','Из них из кэша','Выходные'].map(t=>field(g,t,0))};
+ let b=el(g,'button','×');b.title='Удалить строку';b.onclick=()=>{rows.splice(rows.indexOf(r),1);g.remove();update()};
+ rows.push(r);update();r.dev.selectedIndex=cards.findIndex((c,i)=>!rows.slice(0,-1).some(x=>x.dev.selectedIndex===i));if(r.dev.selectedIndex<0)r.dev.selectedIndex=0;update();return r
+}
+function update(event){
+ let totals=[0,0,0,0],missing=new Set(),seen=new Set(),err='',factor=+$('factor').value;
+ let names=models.map((m,i)=>m.title.textContent=m.n.value.trim()||'Модель '+(i+1));
+ let devices=cards.map((c,i)=>c.name.value.trim()||'Устройство '+(i+1));
+ if(new Set(names).size!==names.length||new Set(devices).size!==4)err='Используйте разные названия для устройств и для моделей.';
+ for(let r of rows){
+ if(!event||event.target.type==='text'){options(r.dev,devices);options(r.mod,names)}
+ let i=r.dev.selectedIndex,j=r.mod.selectedIndex,key=i+'-'+j;
+ if(seen.has(key))err='Объедините повторяющиеся строки одной модели на одном устройстве.';seen.add(key);
+ let [input,cache,out]=r.nums.map(e=>+e.value),[a,b,c,p,u,v,w]=models[j].nums.map(e=>+e.value);
+ let score=(x,y,z)=>(x-y)*u+y*v+z*w;
+ if(cache>input||b>a)err='Кэш не может превышать входные токены.';
+ if(!p||!score(a,b,c)){if(input||out)missing.add(i);continue}
+ totals[i]+=score(input,cache,out)/score(a,b,c)*p/factor
+ }
+ let total=totals.reduce((a,b)=>a+b,0);
+ if(document.querySelector('input:invalid')||!Number.isFinite(total))err='Проверьте значения полей и множитель лимита.';
+ $('warning').textContent=err;
+ $('sum').textContent=err?'—':pct(total);
+ $('note').textContent=err?'Расчёт приостановлен':missing.size?'Часть расхода исключена. Заполните калибровку моделей.':'Полная шкала соответствует 100 % недельного лимита.';
+ cards.forEach((c,i)=>{c.total.textContent=err?'—':pct(totals[i]);c.info.textContent=err?'':missing.has(i)?'Есть неучтённые токены':totals[i]?'от лимита Pro':'Нет учтённого расхода';c.bar.style.background=colors[i];c.bar.style.width=err?'0':totals[i]/Math.max(100,total)*100+'%'})
+}
+const sample=[13352887,12990332,43310];
+addModel('gpt-6.3-astra',[...sample,9.5,1,1,1]);addModel('gpt-6.2-sol',[0,0,0,'',1,1,1]);$('models').lastChild.open=false;
+addRow().nums.forEach((e,i)=>e.value=sample[i]);update();
+$('add').onclick=addRow;$('model').onclick=()=>addModel('Модель '+(models.length+1),[0,0,0,'',1,1,1]);document.addEventListener('input',update);
+</script></html>

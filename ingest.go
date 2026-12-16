@@ -1,0 +1,68 @@
+package main
+
+import (
+	"database/sql"
+	"encoding/json"
+	"monitor/wire"
+	"sort"
+)
+
+func (c *Config) ingest(tx *sql.Tx, id int, since int64, p wire.Packet) error {
+	if len(p.Events) > 500 || len(p.Issue) > 240 {
+		return invalid
+	}
+	if p.Tag != "" || len(p.Events) > 0 {
+		if len(p.Tag) != 64 {
+			return invalid
+		}
+		if c.Tag == "" && len(p.Events) > 0 {
+			c.Tag = p.Tag
+		}
+		if c.Tag != "" && p.Tag != c.Tag {
+			_, e := tx.Exec("UPDATE devices SET issue=? WHERE id=?", "Другой аккаунт Pro", id)
+			return e
+		}
+	}
+	sort.SliceStable(p.Events, func(i, j int) bool { return p.Events[i].At < p.Events[j].At })
+	for _, r := range p.Events {
+		// A single offline batch can span the scheduled reset.
+		if c.Last != nil && r.At >= c.Last.End && c.Last.End <= now() && c.Pending == nil {
+			if e := c.reset(tx, c.Last.End); e != nil {
+				return e
+			}
+		}
+		if r.At < c.Start || r.At < since {
+			continue
+		}
+		if r.At > now() || !r.Valid() || len(r.ID) == 0 || len(r.ID) > 100 || len(r.Model) > 120 || len(r.Session) > 100 || len(r.Project) > 256 {
+			return invalid
+		}
+		if s := r.Reading; s != nil && (s.End <= r.At || s.End > r.At+8*day || s.Used < 0 || s.Used > 100) {
+			return invalid
+		}
+		b, e := json.Marshal(r)
+		if e != nil {
+			return e
+		}
+		res, e := tx.Exec("INSERT OR IGNORE INTO events VALUES(?,?,?,?)", id, r.ID, r.At, string(b))
+		if e != nil {
+			return e
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			continue
+		}
+		if r.Reading != nil {
+			c.observe(Sample{*r.Reading, r.At}, true)
+		}
+		if r.Volume() > 0 {
+			if _, ok := c.Models[r.Model]; !ok {
+				c.Models[r.Model] = Model{}
+			}
+		}
+	}
+	if e := c.roll(tx); e != nil {
+		return e
+	}
+	_, e := tx.Exec("UPDATE devices SET issue=? WHERE id=?", p.Issue, id)
+	return e
+}
