@@ -27,6 +27,7 @@ type State struct {
 	Server, Tag, Issue string
 	Start, SkipUntil   int64
 	Paused             bool
+	DisableUpdates     bool
 	PendingGap         bool
 	Files              map[string]*Cursor
 	Queue              []wire.Event

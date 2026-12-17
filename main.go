@@ -24,6 +24,9 @@ var assets embed.FS
 //go:embed bin/limit-agent.exe
 var agentEXE []byte
 
+//go:embed bin/limit-agent.sig
+var agentRelease []byte
+
 func env(k, d string) string {
 	if v := os.Getenv(k); v != "" {
 		return v
@@ -64,10 +67,15 @@ func (a *App) handler() http.Handler {
 		})
 	})
 	r.Post("/api/v1/{action}", a.api)
+	r.Get("/limit-agent.sig", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(agentRelease)
+	})
 	r.Get("/limit-agent.exe", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "application/octet-stream")
-		w.Header().Set("Content-Disposition", `attachment; filename="limit-agent.exe"`)
+		w.Header().Set("Content-Disposition", `attachment; filename="LimitMonitor-Update.exe"`)
 		w.Write(agentEXE)
 	})
 	root, _ := fs.Sub(assets, "web/dist")

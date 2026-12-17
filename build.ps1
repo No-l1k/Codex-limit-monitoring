@@ -17,7 +17,7 @@ try {
 $env:CGO_ENABLED = "0"
 $env:GOARCH = "amd64"
 $env:GOOS = "windows"
-go build -trimpath -ldflags "-H windowsgui -s -w" -o bin/limit-agent.exe ./agent
+go run ./cmd/buildagent
 Assert-BuildSuccess
 go test ./...
 Assert-BuildSuccess

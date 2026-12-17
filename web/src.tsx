@@ -1007,13 +1007,18 @@ function SettingsPage({
           <>
             <h2>Подключение компьютеров</h2>
             <aside>
-              <a className="underline" href="/limit-agent.exe" download>
+              <a
+                className="underline"
+                href="/limit-agent.exe"
+                download="LimitMonitor-Update.exe"
+              >
                 Скачать обновление агента для Windows
               </a>
               <p>
-                На подключённом ПК выберите «Выход» в трее, замените
-                установленный limit-agent.exe и запустите его. Сохраните
-                state.json и прежнее подключение.
+                Один раз запустите LimitMonitor-Update.exe на подключённом ПК.
+                Выберите «Выход» в трее старого агента и подтвердите обновление.
+                Дальше агент сам проверяет подписанные версии каждые 30 минут.
+                Отключить автообновление можно в трее.
               </p>
             </aside>
             <p>

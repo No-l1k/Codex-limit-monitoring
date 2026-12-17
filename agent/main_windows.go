@@ -57,7 +57,7 @@ func install(server, code string) error {
 	if !validServer(server) {
 		return errors.New("Проверьте адрес сервера")
 	}
-	if !msg("Установить в "+folder+" и подключить к "+server+"?\n\nАгент локально сверяет ID аккаунта из auth.json и журналов. На сервер передаются псевдоним аккаунта, счётчики токенов, названия проектов и недельный процент Pro. Агент запустится при входе в Windows.", windows.MB_YESNO) {
+	if !msg("Установить в "+folder+" и подключить к "+server+"?\n\nАгент локально сверяет ID аккаунта из auth.json и журналов. На сервер передаются псевдоним аккаунта, счётчики токенов, названия проектов и недельный процент Pro. Агент запустится при входе в Windows и будет автоматически устанавливать подписанные обновления с этого сервера. Это можно отключить в трее.", windows.MB_YESNO) {
 		return nil
 	}
 	if e := os.MkdirAll(dir, 0700); e != nil {
@@ -154,6 +154,10 @@ func main() {
 			msg("Установщик повреждён. Скачайте его ещё раз.", 16)
 			return
 		}
+		if conf.Code == "" && strings.HasPrefix(strings.ToLower(filepath.Base(src)), "limitmonitor-update") {
+			initialUpdate(src)
+			return
+		}
 		if conf.Code != "" {
 			if e = install(conf.Server, conf.Code); e != nil {
 				msg(e.Error(), 16)
@@ -167,7 +171,8 @@ func main() {
 		}
 		return
 	}
-	handle, e := windows.CreateMutex(nil, false, ptr(`Local\LimitMonitorAgent`))
+	updated := len(os.Args) == 2 && os.Args[1] == "--updated"
+	handle, e := acquireAgent(updated)
 	if e != nil {
 		return
 	}
@@ -177,6 +182,12 @@ func main() {
 	if e != nil || json.Unmarshal(b, &s) != nil || !validServer(s.Server) {
 		msg("Попросите владельца панели прислать ссылку для установки.", 0)
 		return
+	}
+	if path, err := os.Executable(); err == nil && installedPath(path) {
+		exe = path
+		if updated {
+			os.Remove(path + ".previous")
+		}
 	}
 	systray.Run(func() { tray(&s) }, func() {})
 }
@@ -192,6 +203,8 @@ func tray(s *State) {
 	_, _, err := k.GetStringValue("LimitMonitor")
 	k.Close()
 	auto := systray.AddMenuItemCheckbox("Автозапуск", "", err == nil)
+	updates := systray.AddMenuItemCheckbox("Автообновление", "", !s.DisableUpdates)
+	check := systray.AddMenuItem("Проверить обновления", "")
 	quit := systray.AddMenuItem("Выход", "")
 	remove := systray.AddMenuItem("Удалить агент", "")
 	tick := time.NewTicker(time.Minute)
@@ -216,8 +229,71 @@ func tray(s *State) {
 		}
 	}
 	refresh()
+	type result struct {
+		data   []byte
+		err    error
+		manual bool
+	}
+	done := make(chan result, 1)
+	busy := false
+	runCheck := func(manual bool) {
+		if busy || (!manual && (s.DisableUpdates || s.Paused)) {
+			return
+		}
+		path, err := os.Executable()
+		if err != nil || !installedPath(path) || updateKey == "" {
+			check.SetTitle("Обновление недоступно")
+			return
+		}
+		busy = true
+		check.SetTitle("Проверяем обновления…")
+		go func(server string) {
+			data, err := checkRelease(server, updateKey, buildID)
+			done <- result{data, err, manual}
+		}(s.Server)
+	}
+	poll := time.NewTicker(30 * time.Minute)
+	defer poll.Stop()
+	runCheck(false)
 	for {
 		select {
+		case <-updates.ClickedCh:
+			s.DisableUpdates = !s.DisableUpdates
+			if err := s.save(state); err != nil {
+				s.DisableUpdates = !s.DisableUpdates
+				msg(err.Error(), 16)
+				continue
+			}
+			if s.DisableUpdates {
+				updates.Uncheck()
+			} else {
+				updates.Check()
+				runCheck(false)
+			}
+		case <-poll.C:
+			runCheck(false)
+		case <-check.ClickedCh:
+			runCheck(true)
+		case r := <-done:
+			busy = false
+			check.SetTitle("Проверить обновления")
+			if !r.manual && (s.DisableUpdates || s.Paused) {
+				continue
+			}
+			if r.err != nil {
+				check.SetTitle("Ошибка обновления · повторить")
+				continue
+			}
+			if r.data == nil {
+				check.SetTitle("Версия актуальна · проверить")
+				continue
+			}
+			if err := replaceAgent(exe, r.data, restartAgent); err != nil {
+				check.SetTitle("Ошибка установки · повторить")
+				continue
+			}
+			systray.Quit()
+			return
 		case <-tick.C:
 			refresh()
 		case <-syncNow.ClickedCh:
