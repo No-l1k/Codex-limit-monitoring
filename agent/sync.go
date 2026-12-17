@@ -31,7 +31,7 @@ func post(server, op, token string, p wire.Packet, out any) error {
 		return e
 	}
 	defer res.Body.Close()
-	if op=="enroll" && res.StatusCode==http.StatusUnauthorized {
+	if op == "enroll" && res.StatusCode == http.StatusUnauthorized {
 		return errors.New("Приглашение истекло или уже использовано. Попросите новую ссылку и скачайте установщик заново.")
 	}
 	if res.StatusCode != 200 {
@@ -68,18 +68,24 @@ func (s *State) sync(root, path string) error {
 	}
 	for {
 		n := min(len(s.Queue), 300)
-		p := wire.Packet{Tag: s.Tag, Issue: s.Issue, Events: s.Queue[:n]}
+		// Send repairs only once their original events are on the server.
+		k := 0
+		if n == len(s.Queue) {
+			k = min(300, len(s.Repairs))
+		}
+		p := wire.Packet{CounterVersion: 2, Repairs: s.Repairs[:k], Tag: s.Tag, Issue: s.Issue, Events: s.Queue[:n]}
 		if e := post(s.Server, "send", s.Key, p, nil); e != nil {
 			return e
 		}
-		if n == 0 {
+		if n == 0 && k == 0 {
 			return nil
 		}
 		s.Queue = s.Queue[n:]
+		s.Repairs = s.Repairs[k:]
 		if e := s.save(path); e != nil {
 			return e
 		}
-		if len(s.Queue) == 0 {
+		if len(s.Queue) == 0 && len(s.Repairs) == 0 {
 			return nil
 		}
 	}

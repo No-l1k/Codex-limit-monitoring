@@ -64,6 +64,12 @@ func (a *App) handler() http.Handler {
 		})
 	})
 	r.Post("/api/v1/{action}", a.api)
+	r.Get("/limit-agent.exe", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Disposition", `attachment; filename="limit-agent.exe"`)
+		w.Write(agentEXE)
+	})
 	root, _ := fs.Sub(assets, "web/dist")
 	r.Handle("/*", http.FileServer(http.FS(root)))
 	return r
@@ -77,10 +83,12 @@ type Request struct {
 	Packet              wire.Packet
 }
 type Device struct {
-	ID        int
-	Name      string
-	Connected bool
-	Issue     string
+	ID             int
+	Name           string
+	Connected      bool
+	CounterVersion int
+	Removed        int64
+	Issue          string
 }
 type View struct {
 	Period
@@ -143,6 +151,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 			if e := exec("DELETE FROM codes WHERE device=?", id); e != nil {
 				return e
 			}
+			delete(c.Counters, id)
 			key := secret()
 			result = wire.Enrollment{Key: key, Salt: c.Salt}
 			return exec("UPDATE devices SET keyhash=?,since=?,issue='' WHERE id=?", digest(key), now(), id)
@@ -168,7 +177,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 		if op == "view" {
 			v := View{Period: c.Period, Now: now(), Owner: owner, Models: c.Models, Links: []int{}}
 			for i := 1; i <= 4; i++ {
-				d := Device{ID: i}
+				d := Device{ID: i, CounterVersion: c.Counters[i]}
 				if e := tx.QueryRow("SELECT name,keyhash!='',issue FROM devices WHERE id=?", i).Scan(&d.Name, &d.Connected, &d.Issue); e != nil {
 					return e
 				}
@@ -202,6 +211,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 				if row.Reading != nil && row.At < midnight {
 					v.BeforeToday = &Sample{*row.Reading, row.At}
 				}
+				v.Devices[row.Device-1].Removed += row.Removed
 				row.ID = ""
 				row.Session = row.Session[:min(12, len(row.Session))]
 				row.Reading = nil
@@ -228,7 +238,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 			if (q.Period != 0 && q.Period != c.ID) || c.Pending != nil || q.Name == "" || !m.Valid() || m.Volume() == 0 || m.Percent <= 0 || m.Percent > 100 || m.Source == "" || len(m.Source) > 100 {
 				return invalid
 			}
-			c.Models[q.Name] = m
+			c.setModel(q.Name, m)
 			return nil
 		case "reset":
 			if q.Period != c.ID {
@@ -254,6 +264,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 				return exec("UPDATE devices SET name=? WHERE id=?", q.Name, q.Device)
 			}
 		case "revoke":
+			delete(c.Counters, q.Device)
 			if e := exec("DELETE FROM codes WHERE device=?", q.Device); e != nil {
 				return e
 			}

@@ -49,6 +49,9 @@ try {
   await guest.getByText("Скачать для Windows").click();
   const setup = readFileSync(await (await ready).path());
   const base = readFileSync(resolve("../bin/limit-agent.exe"));
+  const update = page.waitForEvent("download", { timeout: 8000 });
+  await page.getByText("Скачать обновление агента для Windows").click();
+  assert.ok(base.equals(readFileSync(await (await update).path())));
   assert.ok(base.equals(setup.subarray(0, base.length)));
   assert.equal(setup.subarray(-12).toString(), "LimitSetupV1");
   const config = JSON.parse(setup.subarray(base.length, -16).toString());

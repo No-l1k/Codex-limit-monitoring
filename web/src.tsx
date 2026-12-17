@@ -37,7 +37,14 @@ type Row = Tokens & {
   Gap: boolean;
   At: number;
 };
-type Device = { ID: number; Connected: boolean; Name: string; Issue: string };
+type Device = {
+  CounterVersion: number;
+  Removed: number;
+  ID: number;
+  Connected: boolean;
+  Name: string;
+  Issue: string;
+};
 type View = {
   ID: number;
   Owner: boolean;
@@ -999,6 +1006,16 @@ function SettingsPage({
         {page === "Устройства" ? (
           <>
             <h2>Подключение компьютеров</h2>
+            <aside>
+              <a className="underline" href="/limit-agent.exe" download>
+                Скачать обновление агента для Windows
+              </a>
+              <p>
+                На подключённом ПК выберите «Выход» в трее, замените
+                установленный limit-agent.exe и запустите его. Сохраните
+                state.json и прежнее подключение.
+              </p>
+            </aside>
             <p>
               Войдите в новый аккаунт Pro. После установки агента начните новый
               чат. До подключения других ПК проверьте показания первого.
@@ -1044,6 +1061,15 @@ function SettingsPage({
                     Отозвать
                   </Button>
                 </div>
+                {d.Connected && (
+                  <small className="w-full">
+                    {d.CounterVersion === 2
+                      ? "Новый счётчик"
+                      : "Ждём синхронизации нового агента"}{" "}
+                    · Исключено повторных токенов за период —{" "}
+                    {n(d.Removed || 0)}
+                  </small>
+                )}
                 {d.Issue && <p className="w-full text-amber-300">{d.Issue}</p>}
               </div>
             ))}
@@ -1134,6 +1160,19 @@ function Models({ v, run }: { v: View; run: Mutate }) {
         Замер Astra по Plus при множителе 10 — предварительная оценка. Вводите
         процент уже в пересчёте на Pro. Все типы токенов имеют одинаковый вес.
       </p>
+      <p>
+        При сохранении Astra оценка Sol обновляется с коэффициентом 0,5, если у
+        Sol ещё нет замера или сохранена связанная оценка. Для независимого
+        замера Sol измените источник.
+      </p>
+      {v.Devices.some((d) => d.Removed > 0) && (
+        <p>
+          Из истории исключено повторных токенов —{" "}
+          {n(v.Devices.reduce((a, d) => a + d.Removed, 0))}. Проверьте замер
+          Astra после синхронизации всех ПК. Автопересчёт возможен только при
+          точном совпадении исходного замера с историей.
+        </p>
+      )}
       {v.Pending && (
         <aside>Сначала решите вопрос о сбросе на главной странице.</aside>
       )}

@@ -52,6 +52,7 @@ func (s *State) scan(root string, initial bool) error {
 
 func (s *State) checkedScan(root string, lookup func(string, string) identity) error {
 	before := lookup(root, s.Salt)
+	repairs := len(s.Repairs)
 	oldTag, queued := s.Tag, len(s.Queue)
 	switch s.Issue {
 	case otherAccount, noAccount, changedAccount, uncertainUsage, "Другой аккаунт Pro":
@@ -65,6 +66,14 @@ func (s *State) checkedScan(root string, lookup func(string, string) identity) e
 	s.active = ""
 	s.verifiedFrom = 0
 	after := lookup(root, s.Salt)
+	if before == after {
+		for _, c := range s.checking {
+			c.Checked = true
+		}
+	} else {
+		s.Repairs = s.Repairs[:repairs]
+	}
+	s.checking = nil
 	switch {
 	case before != after:
 		s.PendingGap = s.PendingGap || len(s.Queue) > queued

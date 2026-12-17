@@ -18,7 +18,7 @@ import (
 
 type Cursor struct {
 	Offset                           int64
-	Skip, Gap                        bool
+	Skip, Gap, Checked               bool
 	Session, Account, Model, Project string
 	Total                            wire.Tokens
 }
@@ -30,6 +30,8 @@ type State struct {
 	PendingGap         bool
 	Files              map[string]*Cursor
 	Queue              []wire.Event
+	Repairs            []wire.Repair
+	checking           []*Cursor
 	// Only valid while reading logs. Never serialize the currently signed-in account.
 	active       string
 	verifiedFrom int64
@@ -55,6 +57,7 @@ type payload struct {
 	Account                          string `json:"creator_account_id"`
 	Fork                             string `json:"forked_from_id"`
 	Info                             *struct {
+		Last  *wire.Tokens `json:"last_token_usage"`
 		Total *wire.Tokens `json:"total_token_usage"`
 	}
 	Rate *struct {
@@ -116,7 +119,12 @@ func (s *State) consume(c *Cursor, line []byte) {
 		gap := c.Gap
 		if p.Info != nil && p.Info.Total != nil {
 			t := *p.Info.Total
-			delta = wire.Tokens{Input: t.Input - c.Total.Input, Cached: t.Cached - c.Total.Cached, Output: t.Output - c.Total.Output}
+			delta = t.Minus(c.Total)
+			// A continuation may inherit millions of tokens from its parent.
+			// Keep the full counter for the next delta and for stable event IDs.
+			if last := p.Info.Last; c.Total == (wire.Tokens{}) && last != nil && last.Valid() && last.Volume() > 0 && t.Valid() && t.Minus(*last).Valid() {
+				delta = *last
+			}
 			c.Total = t
 			c.Gap = false
 			if !delta.Valid() || gap {
@@ -192,7 +200,7 @@ func (s *State) readLogs(root string, initial bool) error {
 			return nil
 		}
 		if c == nil {
-			c = &Cursor{}
+			c = &Cursor{Checked: true}
 			s.Files[k] = c
 		}
 		if c.Skip {
@@ -202,7 +210,8 @@ func (s *State) readLogs(root string, initial bool) error {
 		if e != nil {
 			return e
 		}
-		if info.Size() == c.Offset {
+		audit := !c.Checked && c.Offset > 0 && c.Session != "" && s.active != "" && c.Account == s.active && s.Tag == s.active
+		if info.Size() == c.Offset && !audit {
 			return nil
 		}
 		if info.Size() < c.Offset {
@@ -215,6 +224,12 @@ func (s *State) readLogs(root string, initial bool) error {
 			return e
 		}
 		defer f.Close()
+		if audit {
+			if e = s.auditFirst(io.LimitReader(f, c.Offset), c); e != nil {
+				return e
+			}
+			s.checking = append(s.checking, c)
+		}
 		if _, e = f.Seek(c.Offset, io.SeekStart); e != nil {
 			return e
 		}
@@ -234,4 +249,39 @@ func (s *State) readLogs(root string, initial bool) error {
 		}
 		return nil
 	})
+}
+
+// Reconstruct only the first nonzero snapshot inside the saved cursor.
+// The scratch queue never enters normal ingestion, even for skipped history.
+func (s *State) auditFirst(src io.Reader, c *Cursor) error {
+	probe := State{Enrollment: s.Enrollment, Tag: s.Tag, Start: s.Start, active: s.active}
+	var cur Cursor
+	r := bufio.NewReader(src)
+	for {
+		line, err := r.ReadBytes('\n')
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if !bytes.Contains(line, []byte("token_count")) && !bytes.Contains(line, []byte("session_meta")) && !bytes.Contains(line, []byte("turn_context")) {
+			continue
+		}
+		probe.Queue = nil
+		probe.consume(&cur, line)
+		if cur.Skip {
+			return nil
+		}
+		if cur.Total.Volume() == 0 {
+			continue
+		}
+		if cur.Session == c.Session && cur.Account == c.Account && len(probe.Queue) == 1 {
+			ev := probe.Queue[0]
+			if ev.Volume() > 0 && cur.Total.Volume() > ev.Volume() {
+				s.Repairs = append(s.Repairs, wire.Repair{ID: ev.ID, At: ev.At, Before: cur.Total, After: ev.Tokens})
+			}
+		}
+		return nil
+	}
 }

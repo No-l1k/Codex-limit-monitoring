@@ -113,4 +113,19 @@ func TestBuiltServer(t *testing.T) {
 	if view.Last == nil || view.Last.Used != 10 || len(view.Rows) != 2 || view.Rows[0].Project != "demo" || view.Rows[0].Volume()+view.Rows[1].Volume() != 155 || view.Rows[1].Cost <= 0 {
 		t.Fatal(view)
 	}
+
+	// Simulate an existing cursor and original delivery from a legacy agent.
+	for _, cur := range s.Files {
+		cur.Checked = false
+	}
+	put(t, filepath.Join(root, "synthetic.jsonl"), withLast(raw))
+	// Old cursor includes the complete first record with its last_token_usage.
+	s.Files[tag(s.Salt, filepath.Join(root, "synthetic.jsonl"))].Offset = int64(len(withLast(raw)))
+	if err = s.sync(root, path); err != nil {
+		t.Fatal(err)
+	}
+	api("view", struct{}{}, &view)
+	if len(view.Rows) != 2 || view.Rows[0].Volume()+view.Rows[1].Volume() != 62 || view.Last.Used != 10 {
+		t.Fatal(view)
+	}
 }

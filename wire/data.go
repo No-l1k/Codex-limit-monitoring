@@ -23,8 +23,20 @@ type Event struct {
 	Reading *Reading
 	Gap     bool
 }
+
+func (t Tokens) Minus(u Tokens) Tokens {
+	return Tokens{t.Input - u.Input, t.Cached - u.Cached, t.Output - u.Output}
+}
+
+type Repair struct {
+	ID            string
+	At            int64
+	Before, After Tokens
+}
 type Packet struct {
-	Tag, Issue string
-	Events     []Event
+	CounterVersion int      `json:",omitempty"`
+	Repairs        []Repair `json:",omitempty"`
+	Tag, Issue     string
+	Events         []Event
 }
 type Enrollment struct{ Key, Salt string }

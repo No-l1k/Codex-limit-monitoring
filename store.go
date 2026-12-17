@@ -48,6 +48,7 @@ type Config struct {
 	Period
 	Tag, Salt string
 	Models    map[string]Model
+	Counters  map[int]int
 }
 type App struct {
 	db     *sql.DB
@@ -99,6 +100,7 @@ func (a *App) owner() (string, error) {
 type Row struct {
 	wire.Event
 	Device  int
+	Removed int64 `json:",omitempty"`
 	Cost    float64
 	Unknown bool
 }
@@ -116,9 +118,12 @@ func list(tx *sql.Tx, c *Config) ([]Row, error) {
 		if e = rows.Scan(&r.Device, &b); e != nil {
 			return nil, e
 		}
-		if e = json.Unmarshal(b, &r.Event); e != nil {
+		var stored storedEvent
+		if e = json.Unmarshal(b, &stored); e != nil {
 			return nil, e
 		}
+		r.Event = stored.Event
+		r.Removed = stored.Removed
 		m := c.Models[r.Model]
 		r.Cost = m.cost(r.Tokens)
 		r.Unknown = r.Volume() > 0 && m.Volume() == 0

@@ -8,10 +8,13 @@ import (
 )
 
 func (c *Config) ingest(tx *sql.Tx, id int, since int64, p wire.Packet) error {
-	if len(p.Events) > 500 || len(p.Issue) > 240 {
+	if len(p.Repairs) > 300 || len(p.Events) > 500 || len(p.Issue) > 240 {
 		return invalid
 	}
-	if p.Tag != "" || len(p.Events) > 0 {
+	if len(p.Repairs) > 0 && (c.Tag != "" && c.Tag != p.Tag || p.CounterVersion != 2) {
+		return invalid
+	}
+	if p.Tag != "" || len(p.Repairs) > 0 || len(p.Events) > 0 {
 		if len(p.Tag) != 64 {
 			return invalid
 		}
@@ -60,6 +63,18 @@ func (c *Config) ingest(tx *sql.Tx, id int, since int64, p wire.Packet) error {
 			}
 		}
 	}
+	if len(p.Repairs) > 0 {
+		if c.Tag == "" {
+			return invalid
+		}
+		if err := c.repair(tx, id, since, p.Repairs); err != nil {
+			return err
+		}
+	}
+	if c.Counters == nil {
+		c.Counters = map[int]int{}
+	}
+	c.Counters[id] = p.CounterVersion
 	if e := c.roll(tx); e != nil {
 		return e
 	}
