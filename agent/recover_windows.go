@@ -18,7 +18,7 @@ import (
 // Never rewind live cursors or upload messages. Only revisit files already
 // tracked for this account, up to their last committed complete line.
 func (s *State) historical(root string, r wire.Recovery) ([]wire.Event, error) {
-	if s.Paused || s.Tag == "" || r.From >= r.Until || r.Until-r.From > 7*86400000 {
+	if s.Paused || s.Tag == "" || r.From >= r.Until || r.Until-r.From > 14*86400000 {
 		return nil, errors.New("Проверьте период, подключение и паузу")
 	}
 	probe := State{Enrollment: s.Enrollment, Tag: s.Tag, active: s.Tag, Start: s.Start, SkipUntil: max(s.SkipUntil, r.From)}
@@ -80,15 +80,19 @@ func (s *State) prepareHistory(root string, r wire.Recovery) error {
 	}
 	packet := wire.Packet{Tag: s.Tag, RecoveryID: r.Request}
 	verified := before.modified/int64(time.Millisecond) + 1
+	floor := max(s.SkipUntil, s.Start)
+	if !r.ReviewHistory {
+		floor = max(floor, verified)
+	}
 	switch {
-	case r.From < time.Now().Add(-8*24*time.Hour).UnixMilli() || r.Until > time.Now().UnixMilli() || r.Until <= r.From:
+	case r.From < time.Now().Add(-15*24*time.Hour).UnixMilli() || r.Until > time.Now().UnixMilli() || r.Until <= r.From:
 		return errors.New("Недопустимый интервал")
-	case r.Until <= max(verified, s.SkipUntil, s.Start):
+	case r.Until <= floor:
 		packet.Issue = "boundary"
-		packet.AvailableFrom = max(verified, s.SkipUntil, s.Start)
+		packet.AvailableFrom = floor
 	default:
-		if r.From < max(verified, s.SkipUntil, s.Start) {
-			r.From = max(verified, s.SkipUntil, s.Start)
+		if r.From < floor {
+			r.From = floor
 			packet.AvailableFrom = r.From
 		}
 		events, err := s.historical(root, r)
@@ -99,8 +103,14 @@ func (s *State) prepareHistory(root string, r wire.Recovery) error {
 			packet.Issue = "empty"
 		default:
 			packet.Events = events
+			for _, ev := range events {
+				if ev.At < verified {
+					packet.Unverified++
+				}
+			}
 			if b, _ := json.Marshal(packet); len(b) > (2<<20)-1024 {
 				packet.Events = nil
+				packet.Unverified = 0
 				packet.Issue = "large"
 			}
 		}

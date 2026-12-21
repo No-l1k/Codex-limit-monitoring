@@ -53,6 +53,7 @@ type View = {
     Expires: number;
     Request: string;
     Ready: boolean;
+    Unverified: number;
     Issue: string;
     AvailableFrom: number;
     Count: number;
@@ -312,14 +313,18 @@ function App() {
 }
 function Recovery({ v, run }: { v: View; run: Mutate }) {
   const r = v.Recovery;
-  if (v.Pending || v.Start <= v.Now - 7 * DAY) return null;
+  const [accepted, setAccepted] = useState("");
+  if (v.Pending || v.Start <= v.Now - 14 * DAY) return null;
   return (
     <div className="mt-6">
       <h3>Восстановить после сброса</h3>
       {r ? (
         <aside>
-          Запрос для ПК «{v.Devices.find((d) => d.ID === r.Device)?.Name}» с{" "}
-          {when(r.From)} до {when(r.Until)} МСК.
+          Источник —{" "}
+          {r.Device === 0
+            ? "архив VPS, все ПК"
+            : v.Devices.find((d) => d.ID === r.Device)?.Name}
+          . С {when(r.From)} до {when(r.Until)} МСК.
           <p>
             Запрос действует до {when(r.Expires)} МСК. Текущая статистика
             сохранена.
@@ -349,11 +354,33 @@ function Recovery({ v, run }: { v: View; run: Mutate }) {
                   границы перед восстановлением.
                 </p>
               )}
+              {r.Unverified > 0 && (
+                <div className="my-4">
+                  <p>
+                    У {n(r.Unverified)} событий совпадают создатель чата и тариф
+                    Pro, но в момент работы мог быть открыт другой аккаунт.
+                    Проверьте показания и дату сброса.
+                  </p>
+                  <label className="flex items-center gap-2">
+                    <input
+                      style={{ width: "auto" }}
+                      type="checkbox"
+                      checked={accepted === r.Request}
+                      onChange={(e) =>
+                        setAccepted(e.target.checked ? r.Request : "")
+                      }
+                    />
+                    Включить события с неподтверждённой авторизацией
+                  </label>
+                </div>
+              )}
               <Button
+                disabled={r.Unverified > 0 && accepted !== r.Request}
                 className="primary"
                 onClick={() =>
                   run("recovery", {
                     Action: "apply",
+                    AcceptUnverified: accepted === r.Request,
                     Period: v.ID,
                     Token: r.Request,
                   })
@@ -364,13 +391,15 @@ function Recovery({ v, run }: { v: View; run: Mutate }) {
             </>
           ) : r.Issue ? (
             <p>
-              {r.Issue === "large"
-                ? "Слишком много событий. Запросите меньший интервал."
-                : r.Issue === "logs"
-                  ? "Ошибка чтения журналов."
-                  : r.Issue === "boundary"
-                    ? "За этот интервал нельзя подтвердить аккаунт или активный учёт."
-                    : "За выбранный интервал доступных событий нет."}
+              {r.Issue === "noArchive"
+                ? "В архиве за эти даты записей нет. Отмените запрос и выберите нужный ПК."
+                : r.Issue === "large"
+                  ? "Слишком много событий. Запросите меньший интервал."
+                  : r.Issue === "logs"
+                    ? "Ошибка чтения журналов."
+                    : r.Issue === "boundary"
+                      ? "За этот интервал нельзя подтвердить аккаунт или активный учёт."
+                      : "За выбранный интервал доступных событий нет."}
             </p>
           ) : (
             <>
@@ -396,10 +425,11 @@ function Recovery({ v, run }: { v: View; run: Mutate }) {
       ) : (
         <>
           <p>
-            Если начало периода выбрано слишком поздно, запросите записи с
-            одного ПК до {when(v.Start)} МСК. Текущие события сохранятся. Нужны
-            обновлённый агент и прежние журналы. Убедитесь, что интервал
-            относится к тому же лимиту.
+            Архив VPS хранит события за последние 14 суток после обновления.
+            Если сброс произошёл раньше установки обновления, выберите
+            конкретный ПК. Его агент проверит журналы при синхронизации. Перед
+            восстановлением проверьте, что записи относятся к одному периоду
+            лимита.
           </p>
           <form
             className="flex items-end gap-3 flex-wrap"
@@ -415,11 +445,12 @@ function Recovery({ v, run }: { v: View; run: Mutate }) {
             }}
           >
             <label>
-              Компьютер
+              Источник
               <select name="device" required defaultValue="">
                 <option disabled value="">
-                  Выберите ПК
+                  Выберите источник
                 </option>
+                <option value="0">Архив VPS · все ПК</option>
                 {v.Devices.filter((d) => d.Connected).map((d) => (
                   <option key={d.ID} value={d.ID}>
                     {d.Name}
@@ -434,10 +465,10 @@ function Recovery({ v, run }: { v: View; run: Mutate }) {
                 type="datetime-local"
                 required
                 step="0.001"
-                min={msk(v.Now - 7 * DAY)}
+                min={msk(v.Now - 14 * DAY)}
                 max={msk(v.Start - 1)}
                 defaultValue={msk(
-                  Math.max(midnight(v.Start) - DAY, v.Now - 7 * DAY + 60000),
+                  Math.max(midnight(v.Start) - DAY, v.Now - 14 * DAY + 60000),
                 )}
               />
             </label>
@@ -460,7 +491,7 @@ function Reset({ v, run }: { v: View; run: Mutate }) {
         );
         if (
           confirm(
-            `Удалить с сервера события до ${when(at)} МСК? Под удаление попадёт ${v.Rows.filter((r) => r.At < at).length} записей. Если это корректировка показаний, отмените действие. Для восстановления потребуются журналы с ПК.`,
+            `Исключить из расчёта события до ${when(at)} МСК? Будет исключено ${v.Rows.filter((r) => r.At < at).length} записей. Если это корректировка показаний, отмените действие. В архиве останутся события за последние 14 суток.`,
           )
         )
           await run("reset", {
@@ -1268,7 +1299,8 @@ function SettingsPage({
             <h2>Текущий период</h2>
             <p>
               Учёт с {when(v.Start)} МСК. При сбросе все более ранние события
-              будут удалены. Эта операция не изменит лимит аккаунта.
+              выйдут из расчёта. Архив хранится 14 суток с даты события. Эта
+              операция не изменит лимит аккаунта.
             </p>
             <Recovery key={"restore" + v.ID} {...{ v, run }} />
             <h3 className="mt-6">Новый сброс</h3>

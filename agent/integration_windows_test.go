@@ -133,23 +133,29 @@ func TestBuiltServer(t *testing.T) {
 	api("view", struct{}{}, &info)
 	api("reset", map[string]any{"Period": info.ID, "Action": "manual", "At": info.Now}, &struct{}{})
 	api("view", struct{}{}, &info)
+	// A refresh of auth.json after the historical interval used to block recovery.
+	stamp := time.Now()
+	if err = os.Chtimes(filepath.Join(filepath.Dir(root), "auth.json"), stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
 	api("recovery", map[string]any{"Period": info.ID, "Device": 1, "Action": "request", "At": s.Start - 1000}, &struct{}{})
 	if err = s.sync(root, path); err != nil {
 		t.Fatal(err)
 	}
 	var staged struct {
 		Recovery struct {
-			Request string
-			Count   int
-			Tokens  int64
+			Request    string
+			Unverified int
+			Count      int
+			Tokens     int64
 		}
 		Rows []wire.Event
 	}
 	api("view", struct{}{}, &staged)
-	if len(staged.Rows) != 0 || staged.Recovery.Count != 2 || staged.Recovery.Tokens != 62 {
+	if len(staged.Rows) != 0 || staged.Recovery.Unverified != 2 || staged.Recovery.Count != 2 || staged.Recovery.Tokens != 62 {
 		t.Fatal(staged)
 	}
-	api("recovery", map[string]any{"Period": info.ID, "Action": "apply", "Token": staged.Recovery.Request}, &struct{}{})
+	api("recovery", map[string]any{"Period": info.ID, "Action": "apply", "AcceptUnverified": true, "Token": staged.Recovery.Request}, &struct{}{})
 	if post(origin, "recover", s.Key, wire.Packet{Tag: s.Tag, RecoveryID: staged.Recovery.Request}, nil) == nil {
 		t.Fatal("request reused")
 	}

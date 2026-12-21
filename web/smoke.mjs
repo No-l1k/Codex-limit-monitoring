@@ -277,8 +277,9 @@ try {
   await page.reload();
   await page.getByText("Настройки").click();
   await page.getByText("Период", { exact: true }).click();
-  await page.locator("select[name=device]").selectOption("1");
+  await page.locator("select[name=device]").selectOption("0");
   await page.getByText("Запросить восстановление").click();
+  await page.getByText("Восстановить события").waitFor({ timeout: 5000 });
   await page.getByText("Отменить запрос").click({ timeout: 5000 });
   await page.getByText("Запросить восстановление").waitFor({ timeout: 5000 });
   await page.locator("select[name=device]").selectOption("1");
@@ -293,6 +294,7 @@ try {
     Packet: {
       Tag: "a".repeat(64),
       RecoveryID: stage.Request,
+      Unverified: 1,
       Events: [
         {
           ID: "recovered",
@@ -305,6 +307,19 @@ try {
     },
   });
   await page.getByText("Проверить ответ").click();
+  await page
+    .getByText("Включить события с неподтверждённой авторизацией")
+    .waitFor({ timeout: 5000 });
+  assert.ok(await page.getByText("Восстановить события").isDisabled());
+  await assert.rejects(
+    api("recovery", {
+      Action: "apply",
+      Token: stage.Request,
+      Period: (await api("view")).ID,
+    }),
+    /400/,
+  );
+  await page.getByRole("checkbox", { name: /Включить события/ }).check();
   await page.getByText("Восстановить события").click({ timeout: 5000 });
   await page
     .getByText("Восстановить события")

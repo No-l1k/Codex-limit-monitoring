@@ -45,7 +45,8 @@ type Period struct {
 	Pending           *Drop
 }
 type Config struct {
-	Stage *wire.Packet `json:",omitempty"`
+	Archive *preview     `json:",omitempty"`
+	Stage   *wire.Packet `json:",omitempty"`
 	Period
 	Tag, Salt string
 	Models    map[string]Model
@@ -72,6 +73,8 @@ func open(path, origin string) (*App, error) {
  CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, link INTEGER, expires INTEGER);
  CREATE TABLE IF NOT EXISTS codes(hash TEXT PRIMARY KEY, device INTEGER UNIQUE, expires INTEGER);
  CREATE TABLE IF NOT EXISTS events(device INTEGER, id TEXT, at INTEGER, body TEXT, PRIMARY KEY(device,id));
+ CREATE TABLE IF NOT EXISTS archive(device INTEGER, id TEXT, at INTEGER, body TEXT, PRIMARY KEY(device,id));
+ CREATE INDEX IF NOT EXISTS archive_time ON archive(at);
  CREATE INDEX IF NOT EXISTS timeline ON events(at);`)
 	if e != nil {
 		return nil, e
@@ -151,6 +154,9 @@ func (c *Config) reset(tx *sql.Tx, at int64) error {
 	if at <= c.Start || at > now() {
 		return invalid
 	}
+	if _, err := tx.Exec("INSERT OR REPLACE INTO archive SELECT device,id,at,body FROM events WHERE at>=? AND at<?", now()-retention, at); err != nil {
+		return err
+	}
 	if _, e := tx.Exec("DELETE FROM events WHERE at<?", at); e != nil {
 		return e
 	}
@@ -188,6 +194,9 @@ func (a *App) transaction(fn func(*sql.Tx, *Config) error) error {
 		return e
 	}
 	if e = json.Unmarshal(b, &c); e != nil {
+		return e
+	}
+	if _, e = tx.Exec("DELETE FROM archive WHERE at<?", now()-retention); e != nil {
 		return e
 	}
 	if e = c.roll(tx); e != nil {

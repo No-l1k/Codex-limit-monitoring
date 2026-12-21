@@ -84,6 +84,7 @@ func (a *App) handler() http.Handler {
 }
 
 type Request struct {
+	AcceptUnverified    bool
 	Token, Name, Action string
 	Device, Link        int
 	Period, At          int64
@@ -274,7 +275,10 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 					return invalid
 				}
 				if q.Action == "apply" {
-					if c.Stage == nil || c.Stage.Issue != "" {
+					if c.Recovery.Device == 0 {
+						return c.restoreArchive(tx)
+					}
+					if c.Stage == nil || c.Stage.Issue != "" || c.Stage.Unverified > 0 && !q.AcceptUnverified {
 						return invalid
 					}
 					var since int64
@@ -286,14 +290,17 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 				c.clearRecovery()
 				return nil
 			}
-			if q.Action != "request" || q.At >= c.Start || q.At < now()-7*day || c.Recovery != nil {
+			if q.Action != "request" || q.At >= c.Start || q.At < now()-retention || c.Recovery != nil {
 				return invalid
+			}
+			c.Recovery = &wire.Recovery{Device: q.Device, From: q.At, Until: c.Start, Expires: now() + 3600000, Request: secret(), ReviewHistory: true}
+			if q.Device == 0 {
+				return c.previewArchive(tx)
 			}
 			var since int64
 			if tx.QueryRow("SELECT since FROM devices WHERE id=? AND keyhash!=''", q.Device).Scan(&since) != nil || since >= c.Start {
 				return invalid
 			}
-			c.Recovery = &wire.Recovery{Device: q.Device, From: q.At, Until: c.Start, Expires: now() + 3600000, Request: secret()}
 			return nil
 		case "reset":
 			if q.Period != c.ID {
