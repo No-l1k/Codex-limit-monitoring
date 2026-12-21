@@ -37,7 +37,7 @@ func post(server, op, token string, p wire.Packet, out any) error {
 	if res.StatusCode != 200 {
 		return errors.New("Сервер отклонил запрос " + res.Status)
 	}
-	if out != nil {
+	if out != nil && res.ContentLength != 0 {
 		return json.NewDecoder(res.Body).Decode(out)
 	}
 	return nil
@@ -74,11 +74,12 @@ func (s *State) sync(root, path string) error {
 			k = min(300, len(s.Repairs))
 		}
 		p := wire.Packet{CounterVersion: 2, Repairs: s.Repairs[:k], Tag: s.Tag, Issue: s.Issue, Events: s.Queue[:n]}
-		if e := post(s.Server, "send", s.Key, p, nil); e != nil {
+		var request wire.Recovery
+		if e := post(s.Server, "send", s.Key, p, &request); e != nil {
 			return e
 		}
 		if n == 0 && k == 0 {
-			return nil
+			return s.prepareHistory(root, request)
 		}
 		s.Queue = s.Queue[n:]
 		s.Repairs = s.Repairs[k:]
@@ -86,7 +87,7 @@ func (s *State) sync(root, path string) error {
 			return e
 		}
 		if len(s.Queue) == 0 && len(s.Repairs) == 0 {
-			return nil
+			return s.prepareHistory(root, request)
 		}
 	}
 }

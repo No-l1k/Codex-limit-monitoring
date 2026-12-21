@@ -33,7 +33,14 @@ type Repair struct {
 	At            int64
 	Before, After Tokens
 }
+type Recovery struct {
+	Device               int
+	From, Until, Expires int64
+	Request              string
+}
 type Packet struct {
+	AvailableFrom  int64    `json:",omitempty"`
+	RecoveryID     string   `json:",omitempty"`
 	CounterVersion int      `json:",omitempty"`
 	Repairs        []Repair `json:",omitempty"`
 	Tag, Issue     string

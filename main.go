@@ -108,13 +108,14 @@ type View struct {
 	Devices     []Device
 	Links       []int
 	Rows        []Row
+	Recovery    *preview
 }
 
 func (a *App) api(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
 	op := chi.URLParam(r, "action")
-	if op != "enroll" && op != "send" && (r.Header.Get("Origin") != a.origin || r.Header.Get("X-Limit") != "1") {
+	if op != "enroll" && op != "send" && op != "recover" && (r.Header.Get("Origin") != a.origin || r.Header.Get("X-Limit") != "1") {
 		http.Error(w, "Запрос отклонён", 403)
 		return
 	}
@@ -159,17 +160,32 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 			if e := exec("DELETE FROM codes WHERE device=?", id); e != nil {
 				return e
 			}
+			if c.Recovery != nil && c.Recovery.Device == id {
+				c.clearRecovery()
+			}
 			delete(c.Counters, id)
 			key := secret()
 			result = wire.Enrollment{Key: key, Salt: c.Salt}
 			return exec("UPDATE devices SET keyhash=?,since=?,issue='' WHERE id=?", digest(key), now(), id)
-		case "send":
+		case "send", "recover":
 			var id int
 			var since int64
 			if tx.QueryRow("SELECT id,since FROM devices WHERE keyhash=?", digest(q.Token)).Scan(&id, &since) != nil {
 				return denied
 			}
-			return c.ingest(tx, id, since, q.Packet)
+			if op == "recover" {
+				if c.Recovery == nil || c.Recovery.Device != id || c.Tag == "" || q.Packet.Tag != c.Tag {
+					return denied
+				}
+				return c.stageHistory(since, q.Packet)
+			}
+			if err := c.ingest(tx, id, since, q.Packet); err != nil {
+				return err
+			}
+			if c.Recovery != nil && c.Recovery.Device == id && c.Stage == nil && c.Tag != "" && c.Tag == q.Packet.Tag {
+				result = c.Recovery
+			}
+			return nil
 		}
 		session, err := r.Cookie("lm")
 		if err != nil {
@@ -192,6 +208,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 				v.Devices = append(v.Devices, d)
 			}
 			if owner {
+				v.Recovery = c.previewHistory()
 				rs, e := tx.Query("SELECT id FROM links WHERE owner=0 ORDER BY id")
 				if e != nil {
 					return e
@@ -248,6 +265,36 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 			}
 			c.setModel(q.Name, m)
 			return nil
+		case "recovery":
+			if q.Period != c.ID || c.Pending != nil {
+				return invalid
+			}
+			if q.Action == "apply" || q.Action == "cancel" {
+				if c.Recovery == nil || q.Token != c.Recovery.Request {
+					return invalid
+				}
+				if q.Action == "apply" {
+					if c.Stage == nil || c.Stage.Issue != "" {
+						return invalid
+					}
+					var since int64
+					if tx.QueryRow("SELECT since FROM devices WHERE id=? AND keyhash!=''", c.Recovery.Device).Scan(&since) != nil {
+						return invalid
+					}
+					return c.restore(tx, c.Recovery.Device, since, *c.Stage)
+				}
+				c.clearRecovery()
+				return nil
+			}
+			if q.Action != "request" || q.At >= c.Start || q.At < now()-7*day || c.Recovery != nil {
+				return invalid
+			}
+			var since int64
+			if tx.QueryRow("SELECT since FROM devices WHERE id=? AND keyhash!=''", q.Device).Scan(&since) != nil || since >= c.Start {
+				return invalid
+			}
+			c.Recovery = &wire.Recovery{Device: q.Device, From: q.At, Until: c.Start, Expires: now() + 3600000, Request: secret()}
+			return nil
 		case "reset":
 			if q.Period != c.ID {
 				return invalid
@@ -272,6 +319,9 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 				return exec("UPDATE devices SET name=? WHERE id=?", q.Name, q.Device)
 			}
 		case "revoke":
+			if c.Recovery != nil && c.Recovery.Device == q.Device {
+				c.clearRecovery()
+			}
 			delete(c.Counters, q.Device)
 			if e := exec("DELETE FROM codes WHERE device=?", q.Device); e != nil {
 				return e

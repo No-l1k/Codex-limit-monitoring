@@ -46,6 +46,22 @@ type Device = {
   Issue: string;
 };
 type View = {
+  Recovery: {
+    Device: number;
+    From: number;
+    Until: number;
+    Expires: number;
+    Request: string;
+    Ready: boolean;
+    Issue: string;
+    AvailableFrom: number;
+    Count: number;
+    Tokens: number;
+    Cost: number;
+    First: Sample | null;
+    Last: Sample | null;
+    Uncertain: boolean;
+  } | null;
   ID: number;
   Owner: boolean;
   Start: number;
@@ -294,6 +310,144 @@ function App() {
     </>
   );
 }
+function Recovery({ v, run }: { v: View; run: Mutate }) {
+  const r = v.Recovery;
+  if (v.Pending || v.Start <= v.Now - 7 * DAY) return null;
+  return (
+    <div className="mt-6">
+      <h3>Восстановить после сброса</h3>
+      {r ? (
+        <aside>
+          Запрос для ПК «{v.Devices.find((d) => d.ID === r.Device)?.Name}» с{" "}
+          {when(r.From)} до {when(r.Until)} МСК.
+          <p>
+            Запрос действует до {when(r.Expires)} МСК. Текущая статистика
+            сохранена.
+          </p>
+          {r.AvailableFrom > r.From && (
+            <p>
+              Агент может подтвердить учёт только с {when(r.AvailableFrom)} МСК.
+              Более ранние записи недоступны.
+            </p>
+          )}
+          {r.Ready ? (
+            <>
+              <p>
+                {n(r.Count)} событий · {n(r.Tokens)} токенов · оценка{" "}
+                {pct(r.Cost)}
+              </p>
+              {r.First && r.Last && (
+                <p>
+                  Аккаунт с {when(r.First.At)} по {when(r.Last.At)} МСК ·{" "}
+                  {pct(r.First.Used)} → {pct(r.Last.Used)}. Плановый сброс по
+                  первому показанию {when(r.First.End)} МСК.
+                </p>
+              )}
+              {r.Uncertain && (
+                <p>
+                  Возможна другая неделя, пропуск или неполная оценка. Проверьте
+                  границы перед восстановлением.
+                </p>
+              )}
+              <Button
+                className="primary"
+                onClick={() =>
+                  run("recovery", {
+                    Action: "apply",
+                    Period: v.ID,
+                    Token: r.Request,
+                  })
+                }
+              >
+                Восстановить события
+              </Button>{" "}
+            </>
+          ) : r.Issue ? (
+            <p>
+              {r.Issue === "large"
+                ? "Слишком много событий. Запросите меньший интервал."
+                : r.Issue === "logs"
+                  ? "Ошибка чтения журналов."
+                  : r.Issue === "boundary"
+                    ? "За этот интервал нельзя подтвердить аккаунт или активный учёт."
+                    : "За выбранный интервал доступных событий нет."}
+            </p>
+          ) : (
+            <>
+              <p>
+                Ждём синхронизации. Обновлённый агент ответит автоматически,
+                если ПК включён, учёт активен и открыт привязанный Pro.
+              </p>
+              <Button onClick={() => run("view")}>Проверить ответ</Button>{" "}
+            </>
+          )}
+          <Button
+            onClick={() =>
+              run("recovery", {
+                Action: "cancel",
+                Period: v.ID,
+                Token: r.Request,
+              })
+            }
+          >
+            Отменить запрос
+          </Button>
+        </aside>
+      ) : (
+        <>
+          <p>
+            Если начало периода выбрано слишком поздно, запросите записи с
+            одного ПК до {when(v.Start)} МСК. Текущие события сохранятся. Нужны
+            обновлённый агент и прежние журналы. Убедитесь, что интервал
+            относится к тому же лимиту.
+          </p>
+          <form
+            className="flex items-end gap-3 flex-wrap"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const form = new FormData(e.currentTarget);
+              await run("recovery", {
+                Period: v.ID,
+                Action: "request",
+                Device: Number(form.get("device")),
+                At: Date.parse(form.get("from") + "+03:00"),
+              });
+            }}
+          >
+            <label>
+              Компьютер
+              <select name="device" required defaultValue="">
+                <option disabled value="">
+                  Выберите ПК
+                </option>
+                {v.Devices.filter((d) => d.Connected).map((d) => (
+                  <option key={d.ID} value={d.ID}>
+                    {d.Name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Восстановить с, МСК
+              <input
+                name="from"
+                type="datetime-local"
+                required
+                step="0.001"
+                min={msk(v.Now - 7 * DAY)}
+                max={msk(v.Start - 1)}
+                defaultValue={msk(
+                  Math.max(midnight(v.Start) - DAY, v.Now - 7 * DAY + 60000),
+                )}
+              />
+            </label>
+            <Button>Запросить восстановление</Button>
+          </form>
+        </>
+      )}
+    </div>
+  );
+}
 function Reset({ v, run }: { v: View; run: Mutate }) {
   const p = v.Pending;
   return (
@@ -306,7 +460,7 @@ function Reset({ v, run }: { v: View; run: Mutate }) {
         );
         if (
           confirm(
-            "Удалить статистику до выбранного времени? Изменится только локальный учёт.",
+            `Удалить с сервера события до ${when(at)} МСК? Под удаление попадёт ${v.Rows.filter((r) => r.At < at).length} записей. Если это корректировка показаний, отмените действие. Для восстановления потребуются журналы с ПК.`,
           )
         )
           await run("reset", {
@@ -1116,6 +1270,8 @@ function SettingsPage({
               Учёт с {when(v.Start)} МСК. При сбросе все более ранние события
               будут удалены. Эта операция не изменит лимит аккаунта.
             </p>
+            <Recovery key={"restore" + v.ID} {...{ v, run }} />
+            <h3 className="mt-6">Новый сброс</h3>
             <Reset key={v.ID} {...{ v, run }} />
           </>
         )}

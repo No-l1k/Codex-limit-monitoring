@@ -269,6 +269,47 @@ try {
     Math.abs(calibrated.Rows.reduce((s, r) => s + r.Cost, 0) - 2) < 1e-9,
   );
   assert.equal(calibrated.First.Used, 1);
+  await api("reset", {
+    Action: "manual",
+    Period: calibrated.ID,
+    At: calibrated.Now,
+  });
+  await page.reload();
+  await page.getByText("Настройки").click();
+  await page.getByText("Период", { exact: true }).click();
+  await page.locator("select[name=device]").selectOption("1");
+  await page.getByText("Запросить восстановление").click();
+  await page.getByText("Отменить запрос").click({ timeout: 5000 });
+  await page.getByText("Запросить восстановление").waitFor({ timeout: 5000 });
+  await page.locator("select[name=device]").selectOption("1");
+  await page.getByText("Запросить восстановление").click();
+  await page.getByText("Проверить ответ").waitFor({ timeout: 5000 });
+  const stage = await api("send", {
+    Token: keys[0],
+    Packet: { Tag: "a".repeat(64) },
+  });
+  await api("recover", {
+    Token: keys[0],
+    Packet: {
+      Tag: "a".repeat(64),
+      RecoveryID: stage.Request,
+      Events: [
+        {
+          ID: "recovered",
+          At: stage.Until - 1,
+          Model: "gpt-6.3-astra",
+          input_tokens: 1000,
+          Reading: { Used: 0, End: end },
+        },
+      ],
+    },
+  });
+  await page.getByText("Проверить ответ").click();
+  await page.getByText("Восстановить события").click({ timeout: 5000 });
+  await page
+    .getByText("Восстановить события")
+    .waitFor({ state: "hidden", timeout: 5000 });
+  assert.equal((await api("view")).Start, stage.From);
   await api("revoke", { Device: 1 });
   await assert.rejects(send(0, 4, 50), /send401/);
   console.log("Browser smoke OK");

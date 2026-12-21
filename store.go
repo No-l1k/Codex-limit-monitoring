@@ -45,10 +45,12 @@ type Period struct {
 	Pending           *Drop
 }
 type Config struct {
+	Stage *wire.Packet `json:",omitempty"`
 	Period
 	Tag, Salt string
 	Models    map[string]Model
 	Counters  map[int]int
+	Recovery  *wire.Recovery
 }
 type App struct {
 	db     *sql.DB
@@ -152,6 +154,7 @@ func (c *Config) reset(tx *sql.Tx, at int64) error {
 	if _, e := tx.Exec("DELETE FROM events WHERE at<?", at); e != nil {
 		return e
 	}
+	c.clearRecovery()
 	c.Period = Period{ID: c.ID + 1, Start: at, BaseAt: at}
 	rows, e := list(tx, c)
 	if e != nil {
@@ -165,6 +168,9 @@ func (c *Config) reset(tx *sql.Tx, at int64) error {
 	return nil
 }
 func (c *Config) roll(tx *sql.Tx) error {
+	if c.Recovery != nil && (c.Pending != nil || c.Recovery.Expires <= now()) {
+		c.clearRecovery()
+	}
 	if c.Pending == nil && c.Last != nil && c.Last.End <= now() {
 		return c.reset(tx, c.Last.End)
 	}

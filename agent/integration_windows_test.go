@@ -128,4 +128,33 @@ func TestBuiltServer(t *testing.T) {
 	if len(view.Rows) != 2 || view.Rows[0].Volume()+view.Rows[1].Volume() != 62 || view.Last.Used != 10 {
 		t.Fatal(view)
 	}
+
+	var info struct{ ID, Now int64 }
+	api("view", struct{}{}, &info)
+	api("reset", map[string]any{"Period": info.ID, "Action": "manual", "At": info.Now}, &struct{}{})
+	api("view", struct{}{}, &info)
+	api("recovery", map[string]any{"Period": info.ID, "Device": 1, "Action": "request", "At": s.Start - 1000}, &struct{}{})
+	if err = s.sync(root, path); err != nil {
+		t.Fatal(err)
+	}
+	var staged struct {
+		Recovery struct {
+			Request string
+			Count   int
+			Tokens  int64
+		}
+		Rows []wire.Event
+	}
+	api("view", struct{}{}, &staged)
+	if len(staged.Rows) != 0 || staged.Recovery.Count != 2 || staged.Recovery.Tokens != 62 {
+		t.Fatal(staged)
+	}
+	api("recovery", map[string]any{"Period": info.ID, "Action": "apply", "Token": staged.Recovery.Request}, &struct{}{})
+	if post(origin, "recover", s.Key, wire.Packet{Tag: s.Tag, RecoveryID: staged.Recovery.Request}, nil) == nil {
+		t.Fatal("request reused")
+	}
+	api("view", struct{}{}, &view)
+	if len(view.Rows) != 2 || view.Rows[0].Volume()+view.Rows[1].Volume() != 62 || view.Last.Used != 10 {
+		t.Fatal(view)
+	}
 }

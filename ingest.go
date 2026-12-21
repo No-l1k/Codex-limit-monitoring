@@ -37,30 +37,8 @@ func (c *Config) ingest(tx *sql.Tx, id int, since int64, p wire.Packet) error {
 		if r.At < c.Start || r.At < since {
 			continue
 		}
-		if r.At > now() || !r.Valid() || len(r.ID) == 0 || len(r.ID) > 100 || len(r.Model) > 120 || len(r.Session) > 100 || len(r.Project) > 256 {
-			return invalid
-		}
-		if s := r.Reading; s != nil && (s.End <= r.At || s.End > r.At+8*day || s.Used < 0 || s.Used > 100) {
-			return invalid
-		}
-		b, e := json.Marshal(r)
-		if e != nil {
-			return e
-		}
-		res, e := tx.Exec("INSERT OR IGNORE INTO events VALUES(?,?,?,?)", id, r.ID, r.At, string(b))
-		if e != nil {
-			return e
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			continue
-		}
-		if r.Reading != nil {
-			c.observe(Sample{*r.Reading, r.At}, true)
-		}
-		if r.Volume() > 0 {
-			if _, ok := c.Models[r.Model]; !ok {
-				c.Models[r.Model] = Model{}
-			}
+		if err := c.insertEvent(tx, id, r, true); err != nil {
+			return err
 		}
 	}
 	if len(p.Repairs) > 0 {
@@ -80,4 +58,40 @@ func (c *Config) ingest(tx *sql.Tx, id int, since int64, p wire.Packet) error {
 	}
 	_, e := tx.Exec("UPDATE devices SET issue=? WHERE id=?", p.Issue, id)
 	return e
+}
+
+func (c *Config) insertEvent(tx *sql.Tx, id int, r wire.Event, live bool) error {
+	if !validEvent(r) {
+		return invalid
+	}
+	b, e := json.Marshal(r)
+	if e != nil {
+		return e
+	}
+	res, e := tx.Exec("INSERT OR IGNORE INTO events VALUES(?,?,?,?)", id, r.ID, r.At, string(b))
+	if e != nil {
+		return e
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil
+	}
+	if live && r.Reading != nil {
+		c.observe(Sample{*r.Reading, r.At}, true)
+	}
+	if r.Volume() > 0 {
+		if _, ok := c.Models[r.Model]; !ok {
+			c.Models[r.Model] = Model{}
+		}
+	}
+	return nil
+}
+
+func validEvent(r wire.Event) bool {
+	if r.At > now() || !r.Valid() || len(r.ID) == 0 || len(r.ID) > 100 || len(r.Model) > 120 || len(r.Session) > 100 || len(r.Project) > 256 {
+		return false
+	}
+	if s := r.Reading; s != nil && (s.End <= r.At || s.End > r.At+8*day || s.Used < 0 || s.Used > 100) {
+		return false
+	}
+	return true
 }
